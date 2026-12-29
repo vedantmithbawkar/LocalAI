@@ -1,0 +1,10 @@
+{
+  "name": "LocalLens — Mumbai Local Commuter Assistant",
+  "short_name": "LocalLens",
+  "description": "AI-powered Mumbai suburban railway commuter assistant.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FEF7FF",
+  "theme_color": "#5300B7",
+  "orientation": "portrait-primary"
+}
