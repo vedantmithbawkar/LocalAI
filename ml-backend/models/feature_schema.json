@@ -1,0 +1,53 @@
+{
+  "feature_cols": [
+    "corridor_id",
+    "direction_id",
+    "departure_min",
+    "time_sin",
+    "time_cos",
+    "is_weekend",
+    "is_morning_peak",
+    "is_evening_peak",
+    "is_ac",
+    "is_ladies_special",
+    "headway_min",
+    "stop_seq",
+    "stops_remaining",
+    "route_progress",
+    "cumulative_km",
+    "station_daily_pax_log",
+    "is_interchange",
+    "platforms",
+    "delay_min",
+    "disruption_active",
+    "coach_idx",
+    "coach_type_id",
+    "is_fob_aligned"
+  ],
+  "corridor_map": {
+    "harbour": 0,
+    "trans_harbour": 1,
+    "uran": 2
+  },
+  "direction_map": {
+    "UP_TO_CSMT": 0,
+    "DOWN_FROM_CSMT": 1,
+    "URAN_DOWN": 2,
+    "URAN_UP": 3
+  },
+  "coach_type_map": {
+    "General": 0,
+    "Ladies": 1,
+    "First Class": 2,
+    "Divyang / Sr.": 3
+  },
+  "metrics": {
+    "train_rows": 157017,
+    "test_rows": 39255,
+    "occupancy_mae": 2.514,
+    "occupancy_rmse": 3.302,
+    "occupancy_r2": 0.8621,
+    "seat_mae": 0.0115,
+    "seat_r2": 0.8604
+  }
+}

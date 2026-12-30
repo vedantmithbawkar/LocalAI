@@ -35,9 +35,10 @@ const MOBILE_NAV_ITEMS = [
 interface AppShellProps {
   children: ReactNode;
   headerRight?: ReactNode;
+  feedLabel?: string;
 }
 
-export function AppShell({ children, headerRight }: AppShellProps) {
+export function AppShell({ children, headerRight, feedLabel = "Simulated Demo Feed" }: AppShellProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -215,7 +216,7 @@ export function AppShell({ children, headerRight }: AppShellProps) {
                 data-design-text-token="label-sm"
                 className="font-label text-label-sm"
               >
-                Simulated Demo Feed
+                {feedLabel}
               </span>
             </span>
             {headerRight}

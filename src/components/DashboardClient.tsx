@@ -1,23 +1,65 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import type {
+  CoachPrediction,
+  RecommendResponse,
+  RecommendedTrainOption,
+  StationItem,
+} from "@/lib/mlApi";
 
-const COACHES = [
-  { id: "C1", type: "Ladies", pct: 72, level: "moderate", seat: "Medium", trend: "Rising" },
-  { id: "C2", type: "General", pct: 88, level: "high", seat: "Low", trend: "Peak" },
-  { id: "C3", type: "First Class", pct: 54, level: "moderate", seat: "Medium", trend: "Stable" },
-  { id: "C4", type: "General", pct: 82, level: "high", seat: "Low", trend: "Rising" },
-  { id: "C5", type: "General (Recommended)", pct: 38, level: "low", seat: "High", trend: "Stable" },
-  { id: "C6", type: "General", pct: 61, level: "moderate", seat: "Medium", trend: "Stable" },
-  { id: "C7", type: "General", pct: 84, level: "high", seat: "Low", trend: "Peak" },
-  { id: "C8", type: "Divyang / Sr.", pct: 29, level: "low", seat: "High", trend: "Stable" },
-  { id: "C9", type: "General", pct: 79, level: "high", seat: "Low", trend: "Rising" },
-  { id: "C10", type: "First Class", pct: 48, level: "moderate", seat: "Medium", trend: "Stable" },
-  { id: "C11", type: "General", pct: 35, level: "low", seat: "High", trend: "Easing" },
-  { id: "C12", type: "Ladies", pct: 65, level: "moderate", seat: "Medium", trend: "Stable" },
-] as const;
+const FALLBACK_STATIONS = [
+  "Panvel",
+  "Khandeshwar",
+  "Mansarovar",
+  "Kharghar",
+  "Belapur CBD",
+  "Seawood Darave",
+  "Nerul",
+  "Juinagar",
+  "Sanpada",
+  "Vashi",
+  "Mankhurd",
+  "Govandi",
+  "Chembur",
+  "Tilaknagar",
+  "Kurla",
+  "Chunabhatti",
+  "GTB Nagar",
+  "Vadala Road",
+  "King's Circle",
+  "Mahim Jn",
+  "Bandra",
+  "Andheri",
+  "Goregaon",
+  "Sewri",
+  "Cotton Green",
+  "Reay Road",
+  "Dockyard Road",
+  "Sandhurst Road",
+  "Masjid",
+  "Mumbai CSMT",
+  "Bamandongri",
+  "Kharkopar",
+  "Uran",
+];
+
+const FALLBACK_COACHES: CoachPrediction[] = [
+  { id: "C1", type: "Ladies", pct: 72, level: "moderate", seat: "Medium", seat_probability: 0.45, trend: "Rising", is_fob_aligned: true, source: "ml_predicted" },
+  { id: "C2", type: "General", pct: 88, level: "high", seat: "Low", seat_probability: 0.14, trend: "Peak", is_fob_aligned: true, source: "ml_predicted" },
+  { id: "C3", type: "First Class", pct: 54, level: "moderate", seat: "Medium", seat_probability: 0.52, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C4", type: "General", pct: 82, level: "high", seat: "Low", seat_probability: 0.18, trend: "Rising", is_fob_aligned: true, source: "ml_predicted" },
+  { id: "C5", type: "General", pct: 38, level: "low", seat: "High", seat_probability: 0.74, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C6", type: "General", pct: 61, level: "moderate", seat: "Medium", seat_probability: 0.48, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C7", type: "General", pct: 84, level: "high", seat: "Low", seat_probability: 0.15, trend: "Peak", is_fob_aligned: true, source: "ml_predicted" },
+  { id: "C8", type: "Divyang / Sr.", pct: 29, level: "low", seat: "High", seat_probability: 0.84, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C9", type: "General", pct: 79, level: "high", seat: "Low", seat_probability: 0.22, trend: "Rising", is_fob_aligned: true, source: "ml_predicted" },
+  { id: "C10", type: "First Class", pct: 48, level: "moderate", seat: "Medium", seat_probability: 0.62, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C11", type: "General", pct: 35, level: "low", seat: "High", seat_probability: 0.78, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+  { id: "C12", type: "Ladies", pct: 65, level: "moderate", seat: "Medium", seat_probability: 0.46, trend: "Stable", is_fob_aligned: false, source: "ml_predicted" },
+];
 
 function getCoachClasses(level: string, selected: boolean) {
   const ring = selected ? " ring-2 ring-light-primary ring-offset-1" : "";
@@ -28,30 +70,187 @@ function getCoachClasses(level: string, selected: boolean) {
   return `bg-crowd-high-surface text-crowd-high-text border-crowd-high${ring}`;
 }
 
+function formatIstNow() {
+  const now = new Date();
+  const datePart = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  }).format(now);
+  const timePart = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(now);
+  return `${datePart} · ${timePart} IST`;
+}
+
+function formatCardFare(isAc: boolean) {
+  return isAc ? "₹95 (AC)" : "₹15 (II) · ₹85 (I)";
+}
+
+function getCrowdSummaryText(pct: number) {
+  if (pct < 48) return { label: "Low Crowd", dot: "bg-crowd-low", pill: "bg-crowd-low-surface text-crowd-low-text" };
+  if (pct < 75) return { label: "Moderate Crowd", dot: "bg-crowd-moderate", pill: "bg-crowd-moderate-surface text-crowd-moderate-text" };
+  return { label: "High Crowd", dot: "bg-crowd-high", pill: "bg-crowd-high-surface text-crowd-high-text" };
+}
+
 export function DashboardClient() {
-  const [origin, setOrigin] = useState("Thane");
-  const [dest, setDest] = useState("Dadar");
-  const [routeLabel, setRouteLabel] = useState("Thane to Dadar");
-  const [pref, setPref] = useState<"all" | "fast" | "slow">("all");
+  const [lineChoice, setLineChoice] = useState<"harbour" | "central" | "western">("harbour");
+  const [stations, setStations] = useState<string[]>(FALLBACK_STATIONS);
+  const [origin, setOrigin] = useState("Vashi");
+  const [dest, setDest] = useState("Mumbai CSMT");
+  const [routeLabel, setRouteLabel] = useState("Vashi to Mumbai CSMT");
+  const [pref, setPref] = useState<"all" | "non_ac" | "ac">("all");
+  const [customTime, setCustomTime] = useState("");
+  const [istLabel, setIstLabel] = useState("Live IST Schedule");
+
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [recData, setRecData] = useState<RecommendResponse | null>(null);
   const [selectedCoachId, setSelectedCoachId] = useState("C5");
   const [haltModalOpen, setHaltModalOpen] = useState(false);
 
-  const selectedCoach =
-    COACHES.find((c) => c.id === selectedCoachId) ?? COACHES[4];
+  // Live IST clock
+  useEffect(() => {
+    const tick = () => setIstLabel(formatIstNow());
+    const initTimer = setTimeout(tick, 0);
+    const id = setInterval(tick, 30000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(id);
+    };
+  }, []);
+
+  // Load Harbour + Uran stations from FastAPI via Next.js /api/stations
+  useEffect(() => {
+    let active = true;
+    fetch("/api/stations")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { stations?: StationItem[] } | null) => {
+        if (!active || !data?.stations?.length) return;
+        setStations(data.stations.map((s) => s.canonical_name));
+      })
+      .catch(() => {
+        // Keep fallback station list if ML server is offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const fetchRecommendation = useCallback(
+    async (o: string, d: string, servicePref: "all" | "non_ac" | "ac", timeStr: string) => {
+      setLoading(true);
+      setApiError(null);
+      try {
+        const payload: Record<string, unknown> = {
+          origin: o,
+          dest: d,
+          service_pref: servicePref,
+          commuter_category: "general",
+          day_type: "weekday",
+        };
+        if (timeStr.trim()) {
+          payload.time = timeStr.trim();
+        }
+        const res = await fetch("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          setApiError(body?.detail ?? `Backend error (${res.status})`);
+          setRecData(null);
+        } else {
+          const parsed = body as RecommendResponse;
+          setRecData(parsed);
+          setSelectedCoachId(parsed.recommended_journey.best_coach.id);
+          setRouteLabel(`${parsed.origin} to ${parsed.dest}`);
+        }
+      } catch {
+        setApiError(
+          "Could not reach /api/recommend. Ensure Next.js and FastAPI (port 8000) are running."
+        );
+        setRecData(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
+
+  // Initial fetch on load (async continuation avoids synchronous setState in effect)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            origin: "Vashi",
+            dest: "Mumbai CSMT",
+            service_pref: "all",
+            commuter_category: "general",
+            day_type: "weekday",
+          }),
+        });
+        const body = await res.json();
+        if (!active) return;
+        if (!res.ok) {
+          setApiError(body?.detail ?? `Backend error (${res.status})`);
+          setRecData(null);
+        } else {
+          const parsed = body as RecommendResponse;
+          setRecData(parsed);
+          setSelectedCoachId(parsed.recommended_journey.best_coach.id);
+          setRouteLabel(`${parsed.origin} to ${parsed.dest}`);
+        }
+      } catch {
+        if (active) {
+          setApiError(
+            "Could not reach /api/recommend. Ensure Next.js and FastAPI (port 8000) are running."
+          );
+          setRecData(null);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function handleSwap() {
-    setOrigin(dest);
-    setDest(origin);
-    setRouteLabel(`${dest} to ${origin}`);
+    const nextOrigin = dest;
+    const nextDest = origin;
+    setOrigin(nextOrigin);
+    setDest(nextDest);
+    setRouteLabel(`${nextOrigin} to ${nextDest}`);
+    fetchRecommendation(nextOrigin, nextDest, pref, customTime);
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setRouteLabel(`${origin} to ${dest}`);
+    fetchRecommendation(origin, dest, pref, customTime);
   }
+
+  const rec = recData?.recommended_journey;
+  const coaches = rec?.coaches ?? FALLBACK_COACHES;
+  const selectedCoach = coaches.find((c) => c.id === selectedCoachId) ?? coaches[4];
+  const allTrainCards: RecommendedTrainOption[] = rec
+    ? [rec, ...(recData?.alternatives ?? [])].slice(0, 3)
+    : [];
 
   return (
     <AppShell
+      feedLabel={rec ? "Harbour ML Live" : "ML Offline (Fallback UI)"}
       headerRight={
         <button
           id="halt-alert-trigger"
@@ -84,16 +283,35 @@ export function DashboardClient() {
               data-design-text-token="headline-lg"
               className="font-headline text-headline-lg text-light-on-surface"
             >
-              Good afternoon, Aarav
+              Welcome back, Aarav
             </h1>
             <p
               data-design-text-token="body-md"
               className="font-body text-body-md text-light-on-surface-variant"
             >
-              Tuesday, Dec 29 · 12:43 PM IST · Central Line Corridor
+              {istLabel} ·{" "}
+              {lineChoice === "harbour"
+                ? "Harbour & Port (Uran) Corridor"
+                : `${lineChoice === "central" ? "Central" : "Western"} Line (Preview → Live Harbour ML)`}
             </p>
           </div>
-          <div className="flex items-center gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <div className="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant">
+              {(["harbour", "central", "western"] as const).map((ln) => (
+                <button
+                  key={ln}
+                  type="button"
+                  onClick={() => setLineChoice(ln)}
+                  className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm capitalize transition-colors duration-state-change ${
+                    lineChoice === ln
+                      ? "bg-light-primary text-light-on-primary"
+                      : "text-light-on-surface-variant hover:text-light-on-surface"
+                  }`}
+                >
+                  {ln}
+                </button>
+              ))}
+            </div>
             <span className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface">
               <span
                 className="material-symbols-outlined text-[16px] text-light-primary"
@@ -111,69 +329,67 @@ export function DashboardClient() {
           </div>
         </section>
 
-        {/* Active Railway Disruption Alert Banner */}
-        <section
-          aria-label="Active disruption alert"
-          className="bg-light-error-container border border-light-error/30 rounded-lg p-gutter-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-md"
-        >
-          <div className="flex items-start gap-gutter-sm">
-            <span
-              className="material-symbols-outlined text-[22px] text-light-error shrink-0 mt-0.5"
-              aria-hidden="true"
-            >
-              warning
+        {/* Line scope notice when Central or Western is selected */}
+        {lineChoice !== "harbour" && (
+          <section className="bg-light-secondary-container border border-light-outline-variant rounded-lg px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <span className="font-body text-body-sm text-light-on-secondary-container">
+              <strong className="font-semibold capitalize">{lineChoice} Line</strong>{" "}
+              timetable integration is upcoming. All live recommendations below are powered by the{" "}
+              <strong>Harbour &amp; Uran ML engine</strong>.
             </span>
-            <div className="flex flex-col gap-gutter-xs">
-              <div className="flex flex-wrap items-center gap-gutter-sm">
-                <span
-                  data-design-text-token="title-md"
-                  className="font-title text-title-md text-light-on-error-container"
-                >
-                  Central Line Signal Failure: Ghatkopar – Thane
+            <button
+              type="button"
+              onClick={() => setLineChoice("harbour")}
+              className="px-gutter-sm py-gutter-xs rounded-md bg-light-primary text-light-on-primary font-label text-label-sm shrink-0"
+            >
+              Switch to Harbour
+            </button>
+          </section>
+        )}
+
+        {/* API Status / Error Banner */}
+        {apiError && (
+          <section
+            role="alert"
+            className="bg-light-error-container border border-light-error/30 rounded-lg p-gutter-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-md"
+          >
+            <div className="flex items-start gap-gutter-sm">
+              <span
+                className="material-symbols-outlined text-[22px] text-light-error shrink-0 mt-0.5"
+                aria-hidden="true"
+              >
+                error
+              </span>
+              <div className="flex flex-col gap-gutter-xs">
+                <span className="font-title text-title-md text-light-on-error-container">
+                  Live ML API Notice
                 </span>
-                <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-error text-light-on-error">
-                  <span
-                    data-design-text-token="label-sm"
-                    className="font-label text-label-sm"
-                  >
-                    Est. +7 min delay
-                  </span>
-                </span>
+                <p className="font-body text-body-sm text-light-on-error-container">
+                  {apiError}
+                </p>
               </div>
-              <p
-                data-design-text-token="body-md"
-                className="font-body text-body-md text-light-on-error-container"
-              >
-                Down &amp; Up Fast tracks experiencing minor bunching near
-                Vikhroli. 14 commuter reports submitted.
-              </p>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-gutter-sm shrink-0">
-            <Link
-              href="/disruptions"
-              className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest text-light-error border border-light-error/30 hover:bg-light-surface transition-colors duration-state-change"
-            >
-              <span
-                data-design-text-token="label-lg"
-                className="font-label text-label-lg"
+            <div className="flex items-center gap-gutter-sm shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomTime("09:00");
+                  fetchRecommendation(origin, dest, pref, "09:00");
+                }}
+                className="px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest text-light-error border border-light-error/30 font-label text-label-md"
               >
-                Incident Details
-              </span>
-            </Link>
-            <Link
-              href="/alternative-transport"
-              className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-md bg-light-error text-light-on-error hover:opacity-90 transition-opacity duration-state-change"
-            >
-              <span
-                data-design-text-token="label-lg"
-                className="font-label text-label-lg"
+                Try 09:00 AM
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchRecommendation(origin, dest, pref, customTime)}
+                className="px-gutter-md py-gutter-sm rounded-md bg-light-error text-light-on-error font-label text-label-md"
               >
-                Alt. Transport
-              </span>
-            </Link>
-          </div>
-        </section>
+                Retry
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Quick Journey Search Card */}
         <section
@@ -199,12 +415,11 @@ export function DashboardClient() {
                 onChange={(e) => setOrigin(e.target.value)}
                 className="w-full px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
-                <option value="Thane">Thane (TNA)</option>
-                <option value="Kalyan">Kalyan (KYN)</option>
-                <option value="Ghatkopar">Ghatkopar (GC)</option>
-                <option value="Kurla">Kurla (CLA)</option>
-                <option value="Dadar">Dadar (DR)</option>
-                <option value="CSMT">CSMT (CSMT)</option>
+                {stations.map((st) => (
+                  <option key={`o-${st}`} value={st}>
+                    {st}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -228,7 +443,7 @@ export function DashboardClient() {
               </button>
             </div>
 
-            <div className="md:col-span-3 flex flex-col gap-gutter-xs">
+            <div className="md:col-span-2 flex flex-col gap-gutter-xs">
               <label
                 htmlFor="dest-station"
                 data-design-text-token="label-md"
@@ -242,36 +457,58 @@ export function DashboardClient() {
                 onChange={(e) => setDest(e.target.value)}
                 className="w-full px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
-                <option value="Dadar">Dadar (DR)</option>
-                <option value="CSMT">CSMT (CSMT)</option>
-                <option value="Byculla">Byculla (BY)</option>
-                <option value="Ghatkopar">Ghatkopar (GC)</option>
-                <option value="Thane">Thane (TNA)</option>
-                <option value="Kalyan">Kalyan (KYN)</option>
+                {stations.map((st) => (
+                  <option key={`d-${st}`} value={st}>
+                    {st}
+                  </option>
+                ))}
               </select>
             </div>
 
-            <div className="md:col-span-3 flex flex-col gap-gutter-xs">
+            <div className="md:col-span-2 flex flex-col gap-gutter-xs">
+              <label
+                htmlFor="search-time"
+                data-design-text-token="label-md"
+                className="font-label text-label-md text-light-on-surface"
+              >
+                Time (blank = Now)
+              </label>
+              <input
+                id="search-time"
+                type="time"
+                value={customTime}
+                onChange={(e) => setCustomTime(e.target.value)}
+                className="w-full px-gutter-sm py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+              />
+            </div>
+
+            <div className="md:col-span-2 flex flex-col gap-gutter-xs">
               <span
                 data-design-text-token="label-md"
                 className="font-label text-label-md text-light-on-surface"
               >
-                Service Preference
+                Service Filter
               </span>
               <div className="grid grid-cols-3 gap-gutter-xs p-gutter-xs rounded-md bg-light-surface-container-low border border-light-outline-variant">
-                {(["all", "fast", "slow"] as const).map((p) => (
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "non_ac", label: "Std" },
+                    { key: "ac", label: "AC" },
+                  ] as const
+                ).map((p) => (
                   <button
-                    key={p}
+                    key={p.key}
                     type="button"
-                    data-pref={p}
-                    onClick={() => setPref(p)}
-                    className={`pref-btn px-gutter-sm py-gutter-xs rounded-sm font-label text-label-md transition-colors duration-state-change capitalize ${
-                      pref === p
+                    data-pref={p.key}
+                    onClick={() => setPref(p.key)}
+                    className={`pref-btn px-gutter-xs py-gutter-xs rounded-sm font-label text-label-sm transition-colors duration-state-change ${
+                      pref === p.key
                         ? "bg-light-primary text-light-on-primary"
                         : "text-light-on-surface-variant hover:text-light-on-surface"
                     }`}
                   >
-                    {p}
+                    {p.label}
                   </button>
                 ))}
               </div>
@@ -283,13 +520,14 @@ export function DashboardClient() {
                 data-component-type="button"
                 data-component-variant="primary"
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-10 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary transition-colors duration-state-change"
+                disabled={loading}
+                className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm min-h-10 rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary transition-colors duration-state-change disabled:opacity-60"
               >
                 <span
                   data-design-text-token="label-lg"
                   className="font-label text-label-lg"
                 >
-                  Find Trains
+                  {loading ? "Scoring..." : "Find Trains"}
                 </span>
               </button>
             </div>
@@ -327,7 +565,8 @@ export function DashboardClient() {
                       data-design-text-token="mono-md"
                       className="font-mono text-mono-md text-light-on-surface-variant tabular-nums"
                     >
-                      #90412 · Central
+                      #{rec ? rec.train_code : "98042"} ·{" "}
+                      {rec ? rec.corridor.replace("_", " ").toUpperCase() : "HARBOUR"}
                     </span>
                   </div>
                   <h2
@@ -335,7 +574,9 @@ export function DashboardClient() {
                     data-design-text-token="headline-lg"
                     className="font-headline text-headline-lg text-light-on-surface"
                   >
-                    7:38 PM CSMT Fast Local
+                    {rec
+                      ? `${rec.departure_time} ${rec.is_ac ? "AC " : ""}Local (${origin} → ${dest})`
+                      : "Waiting for Harbour ML Prediction..."}
                   </h2>
                 </div>
                 <div className="flex flex-col items-end">
@@ -343,13 +584,13 @@ export function DashboardClient() {
                     data-design-text-token="headline-sm"
                     className="font-headline text-headline-sm text-light-primary tabular-nums"
                   >
-                    22 min
+                    {rec ? `${rec.duration_min} min` : "-- min"}
                   </span>
                   <span
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm text-light-on-surface-variant tabular-nums"
                   >
-                    Est. Fare ₹15 (II) · ₹85 (I)
+                    Est. Fare {rec ? formatCardFare(rec.is_ac) : "₹15 (II) · ₹85 (I)"}
                   </span>
                 </div>
               </header>
@@ -366,7 +607,7 @@ export function DashboardClient() {
                     data-design-text-token="title-md"
                     className="font-title text-title-md text-light-on-surface tabular-nums"
                   >
-                    7:38 PM
+                    {rec ? rec.departure_time : "--:--"}
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
@@ -374,13 +615,13 @@ export function DashboardClient() {
                     data-design-text-token="label-sm"
                     className="font-label text-label-sm text-light-on-surface-variant"
                   >
-                    Arrival at Dadar
+                    Arrival at {dest}
                   </span>
                   <span
                     data-design-text-token="title-md"
                     className="font-title text-title-md text-light-on-surface tabular-nums"
                   >
-                    8:00 PM
+                    {rec ? rec.arrival_time : "--:--"}
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
@@ -388,13 +629,13 @@ export function DashboardClient() {
                     data-design-text-token="label-sm"
                     className="font-label text-label-sm text-light-on-surface-variant"
                   >
-                    Platform
+                    Wait / Headway
                   </span>
                   <span
                     data-design-text-token="title-md"
                     className="font-title text-title-md text-light-on-surface tabular-nums"
                   >
-                    PF 5
+                    {rec ? `${rec.wait_min}m · ${Math.round(rec.headway_min)}m` : "--"}
                   </span>
                 </div>
                 <div className="flex flex-col gap-gutter-xs">
@@ -413,7 +654,9 @@ export function DashboardClient() {
                       data-design-text-token="title-md"
                       className="font-title text-title-md text-crowd-low-text tabular-nums"
                     >
-                      C5 (38%)
+                      {rec
+                        ? `${rec.best_coach.id} (${rec.best_coach.pct}%)`
+                        : "C5 (38%)"}
                     </span>
                   </span>
                 </div>
@@ -426,9 +669,9 @@ export function DashboardClient() {
                 <strong className="font-semibold text-light-on-surface">
                   Why this train:
                 </strong>{" "}
-                Saves 9 minutes compared to the 7:43 PM Slow local. Although
-                general coaches are busy, Coach C5 (middle-front) shows 38%
-                estimated occupancy. Stand near Footbridge North on Platform 5.
+                {rec
+                  ? rec.why_this_train
+                  : "Start the FastAPI server (port 8000) to get real LightGBM coach predictions."}
               </p>
             </div>
 
@@ -437,7 +680,9 @@ export function DashboardClient() {
                 data-design-text-token="body-sm"
                 className="font-body text-body-sm text-light-on-surface-variant"
               >
-                Status: +3 min minor delay near Mulund
+                {rec
+                  ? `Ref IST: ${recData?.reference_time_ist} · Stops: ${rec.stops_count} · Delay: ${rec.delay_min === 0 ? "On time" : `+${rec.delay_min} min`}`
+                  : "Status: Offline fallback preview"}
               </span>
               <div className="flex items-center gap-gutter-sm">
                 <Link
@@ -452,14 +697,14 @@ export function DashboardClient() {
                   </span>
                 </Link>
                 <Link
-                  href="/live-tracking"
+                  href={`/crowd-detector?origin=${encodeURIComponent(origin)}&dest=${encodeURIComponent(dest)}${customTime ? `&time=${encodeURIComponent(customTime)}` : ""}`}
                   className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change"
                 >
                   <span
                     data-design-text-token="label-lg"
                     className="font-label text-label-lg"
                   >
-                    Track Live
+                    Inspect Coaches
                   </span>
                 </Link>
               </div>
@@ -479,13 +724,13 @@ export function DashboardClient() {
                   data-design-text-token="label-sm"
                   className="font-label text-label-sm text-light-primary"
                 >
-                  Live Train Movement
+                  Harbour Corridor Status
                 </span>
                 <h2
                   data-design-text-token="headline-sm"
                   className="font-headline text-headline-sm text-light-on-surface"
                 >
-                  90412 · Towards CSMT
+                  {rec ? `${rec.train_no} · Towards ${dest}` : "Harbour Line Active"}
                 </h2>
               </div>
               <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-crowd-low-surface text-crowd-low-text tabular-nums shrink-0">
@@ -493,37 +738,36 @@ export function DashboardClient() {
                   className="material-symbols-outlined text-[15px]"
                   aria-hidden="true"
                 >
-                  speed
+                  schedule
                 </span>
                 <span
                   data-design-text-token="label-md"
                   className="font-label text-label-md whitespace-nowrap"
                 >
-                  64 km/h
+                  {rec ? `In ${rec.wait_min} min` : "Live"}
                 </span>
               </span>
             </header>
 
-            {/* Mini Linear Track Progress */}
             <div className="flex flex-col gap-gutter-sm py-gutter-sm">
               <div className="flex items-center justify-between">
                 <span
                   data-design-text-token="label-md"
                   className="font-label text-label-md text-light-on-surface-variant"
                 >
-                  Mulund
+                  {origin}
                 </span>
                 <span
                   data-design-text-token="label-md"
                   className="font-label text-label-md text-light-primary"
                 >
-                  Bhandup (Next · 3 min)
+                  {rec ? `${rec.stops_count} stops · ${rec.duration_min} min` : "Harbour / Uran"}
                 </span>
                 <span
                   data-design-text-token="label-md"
                   className="font-label text-label-md text-light-on-surface-variant"
                 >
-                  Thane
+                  {dest}
                 </span>
               </div>
               <div className="relative h-3 rounded-full bg-light-surface-container-high overflow-hidden">
@@ -539,14 +783,14 @@ export function DashboardClient() {
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm"
                   >
-                    Passing Nahur Cabin · Fast Track
+                    Avg General Load: {rec ? `${rec.avg_general_crowd_pct}%` : "--"}
                   </span>
                 </span>
                 <span
                   data-design-text-token="mono-md"
                   className="font-mono text-mono-md text-light-on-surface tabular-nums"
                 >
-                  ETA 7:38 PM
+                  {rec ? `ETA ${rec.arrival_time}` : "--:--"}
                 </span>
               </div>
             </div>
@@ -564,13 +808,13 @@ export function DashboardClient() {
                     data-design-text-token="label-md"
                     className="font-label text-label-md text-light-on-surface"
                   >
-                    Central Line Live Map
+                    Harbour &amp; Uran Schedule
                   </span>
                   <span
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm text-light-on-surface-variant"
                   >
-                    12 active trains · CSMT to Kalyan
+                    503 trains · CSMT–Panvel–Goregaon &amp; Uran
                   </span>
                 </div>
               </div>
@@ -589,9 +833,9 @@ export function DashboardClient() {
           </article>
         </section>
 
-        {/* Next Available Trains & Fast vs Slow Comparison */}
+        {/* Next Available Trains Comparison */}
         <section
-          aria-label="Next available trains and Fast vs Slow comparison"
+          aria-label="Next available trains comparison"
           className="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md"
         >
           <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
@@ -600,13 +844,13 @@ export function DashboardClient() {
                 data-design-text-token="headline-sm"
                 className="font-headline text-headline-sm text-light-on-surface"
               >
-                Next Available Trains &amp; Fast vs Slow Comparison
+                Next Available Harbour Trains
               </h2>
               <p
                 data-design-text-token="body-sm"
                 className="font-body text-body-sm text-light-on-surface-variant"
               >
-                Comparing travel time, expected delay, and estimated crowd from{" "}
+                Comparing departure, travel time, and ML-predicted crowd from{" "}
                 <span
                   id="comp-route-label"
                   className="font-semibold text-light-on-surface"
@@ -616,7 +860,7 @@ export function DashboardClient() {
               </p>
             </div>
             <Link
-              href="/smart-selection"
+              href={`/smart-selection?origin=${encodeURIComponent(origin)}&dest=${encodeURIComponent(dest)}${customTime ? `&time=${encodeURIComponent(customTime)}` : ""}`}
               className="inline-flex items-center gap-gutter-xs text-light-primary hover:underline shrink-0"
             >
               <span
@@ -635,203 +879,106 @@ export function DashboardClient() {
           </header>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
-            {/* Train A */}
-            <div
-              className="train-option-card p-gutter-md rounded-md bg-light-surface-container-low border-2 border-light-primary flex flex-col justify-between gap-gutter-sm"
-              data-type="fast"
-              hidden={pref !== "all" && pref !== "fast"}
-            >
-              <div className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center justify-between gap-gutter-xs">
-                  <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-primary/10 text-light-primary">
-                    <span
-                      data-design-text-token="label-sm"
-                      className="font-label text-label-sm"
-                    >
-                      Fast · Recommended
-                    </span>
-                  </span>
-                  <span
-                    data-design-text-token="mono-md"
-                    className="font-mono text-mono-md text-light-on-surface tabular-nums"
-                  >
-                    PF 5
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <span
-                    data-design-text-token="headline-lg"
-                    className="font-headline text-headline-lg text-light-on-surface tabular-nums"
-                  >
-                    7:38 PM
-                  </span>
-                  <span
-                    data-design-text-token="title-md"
-                    className="font-title text-title-md text-light-primary tabular-nums"
-                  >
-                    22 min
-                  </span>
-                </div>
-                <p
-                  data-design-text-token="body-sm"
-                  className="font-body text-body-sm text-light-on-surface-variant"
-                >
-                  Halts: Mulund, Ghatkopar, Kurla, Dadar
-                </p>
+            {allTrainCards.length === 0 ? (
+              <div className="md:col-span-3 p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface-variant">
+                {loading
+                  ? "Loading live Harbour timetable from FastAPI..."
+                  : "No direct trains returned for this query."}
               </div>
-              <div className="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
-                <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-crowd-high-surface text-crowd-high-text">
-                  <span
-                    className="w-2 h-2 rounded-full bg-crowd-high"
-                    aria-hidden="true"
-                  />
-                  <span
-                    data-design-text-token="label-sm"
-                    className="font-label text-label-sm"
+            ) : (
+              allTrainCards.map((opt, idx) => {
+                const crowdMeta = getCrowdSummaryText(opt.avg_general_crowd_pct);
+                const isBest = idx === 0;
+                return (
+                  <div
+                    key={`${opt.train_no}-${opt.departure_time}`}
+                    className={`train-option-card p-gutter-md rounded-md flex flex-col justify-between gap-gutter-sm ${
+                      isBest
+                        ? "bg-light-surface-container-low border-2 border-light-primary"
+                        : "bg-light-surface-container-lowest border border-light-outline-variant"
+                    }`}
                   >
-                    High Crowd (C5 Low)
-                  </span>
-                </span>
-                <span
-                  data-design-text-token="label-md"
-                  className="font-label text-label-md text-light-on-surface tabular-nums"
-                >
-                  ₹15
-                </span>
-              </div>
-            </div>
-
-            {/* Train B */}
-            <div
-              className="train-option-card p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-sm"
-              data-type="slow"
-              hidden={pref !== "all" && pref !== "slow"}
-            >
-              <div className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center justify-between gap-gutter-xs">
-                  <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container">
-                    <span
-                      data-design-text-token="label-sm"
-                      className="font-label text-label-sm"
-                    >
-                      Slow · More Seats
-                    </span>
-                  </span>
-                  <span
-                    data-design-text-token="mono-md"
-                    className="font-mono text-mono-md text-light-on-surface tabular-nums"
-                  >
-                    PF 2
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <span
-                    data-design-text-token="headline-lg"
-                    className="font-headline text-headline-lg text-light-on-surface tabular-nums"
-                  >
-                    7:43 PM
-                  </span>
-                  <span
-                    data-design-text-token="title-md"
-                    className="font-title text-title-md text-light-on-surface tabular-nums"
-                  >
-                    31 min
-                  </span>
-                </div>
-                <p
-                  data-design-text-token="body-sm"
-                  className="font-body text-body-sm text-light-on-surface-variant"
-                >
-                  All stations · On time
-                </p>
-              </div>
-              <div className="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
-                <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-crowd-moderate-surface text-crowd-moderate-text">
-                  <span
-                    className="w-2 h-2 rounded-full bg-crowd-moderate"
-                    aria-hidden="true"
-                  />
-                  <span
-                    data-design-text-token="label-sm"
-                    className="font-label text-label-sm"
-                  >
-                    Moderate Crowd
-                  </span>
-                </span>
-                <span
-                  data-design-text-token="label-md"
-                  className="font-label text-label-md text-light-on-surface tabular-nums"
-                >
-                  ₹15
-                </span>
-              </div>
-            </div>
-
-            {/* Train C */}
-            <div
-              className="train-option-card p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-sm"
-              data-type="fast"
-              hidden={pref !== "all" && pref !== "fast"}
-            >
-              <div className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center justify-between gap-gutter-xs">
-                  <span className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-crowd-low-surface text-crowd-low-text">
-                    <span
-                      data-design-text-token="label-sm"
-                      className="font-label text-label-sm"
-                    >
-                      AC Fast
-                    </span>
-                  </span>
-                  <span
-                    data-design-text-token="mono-md"
-                    className="font-mono text-mono-md text-light-on-surface tabular-nums"
-                  >
-                    PF 5
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <span
-                    data-design-text-token="headline-lg"
-                    className="font-headline text-headline-lg text-light-on-surface tabular-nums"
-                  >
-                    7:51 PM
-                  </span>
-                  <span
-                    data-design-text-token="title-md"
-                    className="font-title text-title-md text-light-on-surface tabular-nums"
-                  >
-                    21 min
-                  </span>
-                </div>
-                <p
-                  data-design-text-token="body-sm"
-                  className="font-body text-body-sm text-light-on-surface-variant"
-                >
-                  Halts: Mulund, Ghatkopar, Kurla, Dadar
-                </p>
-              </div>
-              <div className="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
-                <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-crowd-low-surface text-crowd-low-text">
-                  <span
-                    className="w-2 h-2 rounded-full bg-crowd-low"
-                    aria-hidden="true"
-                  />
-                  <span
-                    data-design-text-token="label-sm"
-                    className="font-label text-label-sm"
-                  >
-                    Low Crowd
-                  </span>
-                </span>
-                <span
-                  data-design-text-token="label-md"
-                  className="font-label text-label-md text-light-on-surface tabular-nums"
-                >
-                  ₹95
-                </span>
-              </div>
-            </div>
+                    <div className="flex flex-col gap-gutter-sm">
+                      <div className="flex items-center justify-between gap-gutter-xs">
+                        <span
+                          className={`inline-flex items-center px-gutter-sm py-gutter-xs rounded-full ${
+                            isBest
+                              ? "bg-light-primary/10 text-light-primary"
+                              : opt.is_ac
+                              ? "bg-crowd-low-surface text-crowd-low-text"
+                              : "bg-light-secondary-container text-light-on-secondary-container"
+                          }`}
+                        >
+                          <span
+                            data-design-text-token="label-sm"
+                            className="font-label text-label-sm"
+                          >
+                            {isBest
+                              ? opt.is_ac
+                                ? "AC · Recommended"
+                                : "Best Overall"
+                              : opt.is_ac
+                              ? "AC Local"
+                              : `Option #${idx + 1}`}
+                          </span>
+                        </span>
+                        <span
+                          data-design-text-token="mono-md"
+                          className="font-mono text-mono-md text-light-on-surface-variant tabular-nums"
+                        >
+                          #{opt.train_no}
+                        </span>
+                      </div>
+                      <div className="flex items-baseline justify-between">
+                        <span
+                          data-design-text-token="headline-lg"
+                          className="font-headline text-headline-lg text-light-on-surface tabular-nums"
+                        >
+                          {opt.departure_time}
+                        </span>
+                        <span
+                          data-design-text-token="title-md"
+                          className="font-title text-title-md text-light-primary tabular-nums"
+                        >
+                          {opt.duration_min} min
+                        </span>
+                      </div>
+                      <p
+                        data-design-text-token="body-sm"
+                        className="font-body text-body-sm text-light-on-surface-variant"
+                      >
+                        Arrives {opt.arrival_time} · {opt.stops_count} stops · Best coach{" "}
+                        <strong className="text-crowd-low-text">
+                          {opt.best_coach.id} ({opt.best_coach.pct}%)
+                        </strong>
+                      </p>
+                    </div>
+                    <div className="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
+                      <span
+                        className={`inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full ${crowdMeta.pill}`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${crowdMeta.dot}`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          data-design-text-token="label-sm"
+                          className="font-label text-label-sm"
+                        >
+                          {crowdMeta.label} ({Math.round(opt.avg_general_crowd_pct)}%)
+                        </span>
+                      </span>
+                      <span
+                        data-design-text-token="label-md"
+                        className="font-label text-label-md text-light-on-surface tabular-nums"
+                      >
+                        {opt.is_ac ? "₹95" : "₹15"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </section>
 
@@ -845,14 +992,13 @@ export function DashboardClient() {
                   data-design-text-token="headline-sm"
                   className="font-headline text-headline-sm text-light-on-surface"
                 >
-                  Coach-Wise Crowd Summary (7:38 PM Fast)
+                  Coach-Wise Crowd Summary ({rec ? `${rec.departure_time} #${rec.train_no}` : "Preview"})
                 </h2>
                 <p
                   data-design-text-token="body-sm"
                   className="font-body text-body-sm text-light-on-surface-variant"
                 >
-                  Tap any coach (C1–C12) to inspect estimated occupancy and seat
-                  probability. Figures are demo estimates.
+                  Tap any coach (C1–C12) to inspect LightGBM-predicted occupancy and seat probability at {origin}.
                 </p>
               </div>
               <div className="flex items-center gap-gutter-sm">
@@ -900,7 +1046,7 @@ export function DashboardClient() {
               id="coach-grid"
               className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-gutter-xs"
             >
-              {COACHES.map((c) => (
+              {coaches.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -930,6 +1076,7 @@ export function DashboardClient() {
                   className="font-title text-title-md text-light-on-surface"
                 >
                   Coach {selectedCoach.id} · {selectedCoach.type}
+                  {selectedCoach.source === "ml_plus_crowdsourced" ? " (Live Crowdsourced)" : ""}
                 </span>
                 <span
                   id="coach-detail-desc"
@@ -937,18 +1084,19 @@ export function DashboardClient() {
                   className="font-body text-body-sm text-light-on-surface-variant"
                 >
                   Estimated crowd: {selectedCoach.pct}% · Seat probability:{" "}
-                  {selectedCoach.seat} · Trend: {selectedCoach.trend}
+                  {selectedCoach.seat} ({Math.round(selectedCoach.seat_probability * 100)}%) · Trend:{" "}
+                  {selectedCoach.trend}
                 </span>
               </div>
               <Link
-                href="/door-detector"
+                href={`/crowd-detector?origin=${encodeURIComponent(origin)}&dest=${encodeURIComponent(dest)}${customTime ? `&time=${encodeURIComponent(customTime)}` : ""}`}
                 className="inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-md bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change shrink-0"
               >
                 <span
                   data-design-text-token="label-md"
                   className="font-label text-label-md"
                 >
-                  Check Door Position
+                  Live Coach Report
                 </span>
               </Link>
             </div>
@@ -962,7 +1110,7 @@ export function DashboardClient() {
                   data-design-text-token="headline-sm"
                   className="font-headline text-headline-sm text-light-on-surface"
                 >
-                  My Daily Routes
+                  Quick Harbour Routes
                 </h2>
                 <Link
                   href="/daily-routes"
@@ -978,52 +1126,67 @@ export function DashboardClient() {
               </header>
 
               <div className="flex flex-col gap-gutter-sm">
-                <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrigin("Vashi");
+                    setDest("Mumbai CSMT");
+                    fetchRecommendation("Vashi", "Mumbai CSMT", pref, customTime);
+                  }}
+                  className="text-left p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary flex flex-col gap-gutter-xs transition-colors"
+                >
                   <div className="flex items-center justify-between">
                     <span
                       data-design-text-token="title-md"
                       className="font-title text-title-md text-light-on-surface"
                     >
-                      Thane → Dadar
+                      Vashi → Mumbai CSMT
                     </span>
                     <span
                       data-design-text-token="label-sm"
                       className="font-label text-label-sm text-light-primary"
                     >
-                      Usual: C7
-                    </span>
-                  </div>
-                  <p
-                    data-design-text-token="body-sm"
-                    className="font-body text-body-sm text-light-on-surface-variant text-balance"
-                  >
-                    Coach C7 is 84% full. Switch to{" "}
-                    <strong className="text-crowd-low-text">C5 (38%)</strong>.
-                  </p>
-                </div>
-
-                <div className="p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
-                  <div className="flex items-center justify-between">
-                    <span
-                      data-design-text-token="title-md"
-                      className="font-title text-title-md text-light-on-surface"
-                    >
-                      Dadar → CSMT
-                    </span>
-                    <span
-                      data-design-text-token="label-sm"
-                      className="font-label text-label-sm text-light-on-surface-variant"
-                    >
-                      9:05 AM Fast
+                      Harbour UP
                     </span>
                   </div>
                   <p
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm text-light-on-surface-variant"
                   >
-                    Avg duration: 14 min · Usual Coach: C4
+                    Click to load live Harbour UP recommendations
                   </p>
-                </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrigin("Nerul");
+                    setDest("Uran");
+                    fetchRecommendation("Nerul", "Uran", pref, customTime);
+                  }}
+                  className="text-left p-gutter-md rounded-md bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary flex flex-col gap-gutter-xs transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      data-design-text-token="title-md"
+                      className="font-title text-title-md text-light-on-surface"
+                    >
+                      Nerul → Uran
+                    </span>
+                    <span
+                      data-design-text-token="label-sm"
+                      className="font-label text-label-sm text-light-on-surface-variant"
+                    >
+                      Port Line
+                    </span>
+                  </div>
+                  <p
+                    data-design-text-token="body-sm"
+                    className="font-body text-body-sm text-light-on-surface-variant"
+                  >
+                    Click to load Port / Uran line predictions
+                  </p>
+                </button>
               </div>
             </div>
 
@@ -1074,13 +1237,13 @@ export function DashboardClient() {
                     data-design-text-token="title-md"
                     className="font-title text-title-md text-light-on-surface"
                   >
-                    Unscheduled Train Halt Detected
+                    Unscheduled Train Halt Alert
                   </h3>
                   <span
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm text-light-on-surface-variant"
                   >
-                    90412 CSMT Fast · Halted 4 min
+                    Harbour Corridor · {rec ? `#${rec.train_no}` : "Live Feed"}
                   </span>
                 </div>
               </div>
@@ -1105,14 +1268,13 @@ export function DashboardClient() {
                 data-design-text-token="label-md"
                 className="font-label text-label-md text-light-on-surface"
               >
-                Last Known Section: Mulund – Bhandup
+                Active Route: {origin} → {dest}
               </span>
               <p
                 data-design-text-token="body-sm"
                 className="font-body text-body-sm text-light-on-surface-variant"
               >
-                No official railway cause confirmed yet. Do you know why the
-                train has stopped?
+                Submit a delay or coach crowd report to instantly re-score upcoming Harbour trains.
               </p>
             </div>
 
