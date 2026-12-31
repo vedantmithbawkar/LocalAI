@@ -26,7 +26,14 @@ MODEL_DIR = BASE_DIR / "models"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 CORRIDOR_MAP = {"harbour": 0, "trans_harbour": 1, "uran": 2}
-DIRECTION_MAP = {"UP_TO_CSMT": 0, "DOWN_FROM_CSMT": 1, "URAN_DOWN": 2, "URAN_UP": 3}
+DIRECTION_MAP = {
+    "UP_TO_CSMT": 0,
+    "DOWN_FROM_CSMT": 1,
+    "URAN_DOWN": 2,
+    "URAN_UP": 3,
+    "TRANS_HARBOUR_DOWN": 4,
+    "TRANS_HARBOUR_UP": 5,
+}
 COACH_TYPE_MAP = {"General": 0, "Ladies": 1, "First Class": 2, "Divyang / Sr.": 3}
 
 FEATURE_COLS = [
@@ -96,10 +103,10 @@ def main() -> None:
     )
 
     occ_model = LGBMRegressor(
-        n_estimators=140,
+        n_estimators=180,
         learning_rate=0.07,
-        num_leaves=31,
-        max_depth=7,
+        num_leaves=45,
+        max_depth=8,
         subsample_for_bin=50000,
         random_state=42,
         n_jobs=-1,

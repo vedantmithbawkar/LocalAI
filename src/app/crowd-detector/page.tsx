@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import type { CoachPrediction, RecommendResponse, StationItem } from "@/lib/mlApi";
+import {
+  buildRecommendUrl,
+  type CoachPrediction,
+  type RecommendResponse,
+  type StationItem,
+} from "@/lib/mlApi";
 
 const FALLBACK_COACHES: CoachPrediction[] = [
   { id: "C1", type: "Ladies", pct: 72, level: "moderate", seat: "Medium", seat_probability: 0.44, trend: "Rising", is_fob_aligned: true, source: "ml_predicted" },
@@ -53,19 +58,9 @@ export default function CoachCrowdDetectorPage() {
   const loadCoaches = useCallback(async (o: string, d: string, t: string) => {
     setError(null);
     try {
-      const payload: Record<string, unknown> = {
-        origin: o,
-        dest: d,
-        day_type: "weekday",
-        service_pref: "all",
-        commuter_category: "general",
-      };
-      if (t.trim()) payload.time = t.trim();
-      const res = await fetch("/api/recommend", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch(
+        buildRecommendUrl({ origin: o, dest: d, time: t })
+      );
       const body = await res.json();
       if (!res.ok) {
         setError(body?.detail ?? `Error ${res.status}`);
@@ -88,19 +83,9 @@ export default function CoachCrowdDetectorPage() {
 
     (async () => {
       try {
-        const payload: Record<string, unknown> = {
-          origin: o,
-          dest: d,
-          day_type: "weekday",
-          service_pref: "all",
-          commuter_category: "general",
-        };
-        if (t.trim()) payload.time = t.trim();
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(
+          buildRecommendUrl({ origin: o, dest: d, time: t })
+        );
         const body = await res.json();
         if (!active) return;
         setOrigin(o);

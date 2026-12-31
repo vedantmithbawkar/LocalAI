@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+ml-backend/__pycache__/
+ml-backend/data/harbour_ml_coach_dataset.csv

@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import type {
-  CoachPrediction,
-  RecommendResponse,
-  RecommendedTrainOption,
-  StationItem,
+import {
+  buildRecommendUrl,
+  type CoachPrediction,
+  type RecommendResponse,
+  type RecommendedTrainOption,
+  type StationItem,
 } from "@/lib/mlApi";
 
 const FALLBACK_STATIONS = [
@@ -146,21 +147,13 @@ export function DashboardClient() {
       setLoading(true);
       setApiError(null);
       try {
-        const payload: Record<string, unknown> = {
+        const url = buildRecommendUrl({
           origin: o,
           dest: d,
           service_pref: servicePref,
-          commuter_category: "general",
-          day_type: "weekday",
-        };
-        if (timeStr.trim()) {
-          payload.time = timeStr.trim();
-        }
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          time: timeStr,
         });
+        const res = await fetch(url);
         const body = await res.json();
         if (!res.ok) {
           setApiError(body?.detail ?? `Backend error (${res.status})`);
@@ -188,17 +181,9 @@ export function DashboardClient() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            origin: "Vashi",
-            dest: "Mumbai CSMT",
-            service_pref: "all",
-            commuter_category: "general",
-            day_type: "weekday",
-          }),
-        });
+        const res = await fetch(
+          buildRecommendUrl({ origin: "Vashi", dest: "Mumbai CSMT" })
+        );
         const body = await res.json();
         if (!active) return;
         if (!res.ok) {
@@ -412,7 +397,14 @@ export function DashboardClient() {
               <select
                 id="origin-station"
                 value={origin}
-                onChange={(e) => setOrigin(e.target.value)}
+                onChange={(e) => {
+                  const nextOrigin = e.target.value;
+                  setOrigin(nextOrigin);
+                  if (nextOrigin !== dest) {
+                    setRouteLabel(`${nextOrigin} to ${dest}`);
+                    fetchRecommendation(nextOrigin, dest, pref, customTime);
+                  }
+                }}
                 className="w-full px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
                 {stations.map((st) => (
@@ -454,7 +446,14 @@ export function DashboardClient() {
               <select
                 id="dest-station"
                 value={dest}
-                onChange={(e) => setDest(e.target.value)}
+                onChange={(e) => {
+                  const nextDest = e.target.value;
+                  setDest(nextDest);
+                  if (origin !== nextDest) {
+                    setRouteLabel(`${origin} to ${nextDest}`);
+                    fetchRecommendation(origin, nextDest, pref, customTime);
+                  }
+                }}
                 className="w-full px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
               >
                 {stations.map((st) => (
@@ -891,7 +890,7 @@ export function DashboardClient() {
                 const isBest = idx === 0;
                 return (
                   <div
-                    key={`${opt.train_no}-${opt.departure_time}`}
+                    key={`${opt.train_code}-${opt.departure_time}-${opt.arrival_time}-${idx}`}
                     className={`train-option-card p-gutter-md rounded-md flex flex-col justify-between gap-gutter-sm ${
                       isBest
                         ? "bg-light-surface-container-low border-2 border-light-primary"
@@ -947,10 +946,14 @@ export function DashboardClient() {
                         data-design-text-token="body-sm"
                         className="font-body text-body-sm text-light-on-surface-variant"
                       >
-                        Arrives {opt.arrival_time} · {opt.stops_count} stops · Best coach{" "}
-                        <strong className="text-crowd-low-text">
-                          {opt.best_coach.id} ({opt.best_coach.pct}%)
-                        </strong>
+                        {opt.is_transfer && opt.transfer_summary
+                          ? opt.transfer_summary
+                          : `Arrives ${opt.arrival_time} · ${opt.stops_count} stops · Best coach `}
+                        {!opt.is_transfer && (
+                          <strong className="text-crowd-low-text">
+                            {opt.best_coach.id} ({opt.best_coach.pct}%)
+                          </strong>
+                        )}
                       </p>
                     </div>
                     <div className="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">

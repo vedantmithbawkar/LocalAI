@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import type {
-  RecommendResponse,
-  RecommendedTrainOption,
-  StationItem,
+import {
+  buildRecommendUrl,
+  type RecommendResponse,
+  type RecommendedTrainOption,
+  type StationItem,
 } from "@/lib/mlApi";
 
 const DEFAULT_STATIONS = [
@@ -66,20 +67,15 @@ export default function SmartTrainSelectionPage() {
       setLoading(true);
       setError(null);
       try {
-        const payload: Record<string, unknown> = {
-          origin: o,
-          dest: d,
-          service_pref: p,
-          commuter_category: cat,
-          day_type: "weekday",
-        };
-        if (t.trim()) payload.time = t.trim();
-
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(
+          buildRecommendUrl({
+            origin: o,
+            dest: d,
+            time: t,
+            service_pref: p,
+            commuter_category: cat,
+          })
+        );
         const body = await res.json();
         if (!res.ok) {
           setError(body?.detail ?? `Error ${res.status}`);
@@ -106,19 +102,9 @@ export default function SmartTrainSelectionPage() {
 
     (async () => {
       try {
-        const payload: Record<string, unknown> = {
-          origin: o,
-          dest: d,
-          service_pref: "all",
-          commuter_category: "general",
-          day_type: "weekday",
-        };
-        if (t.trim()) payload.time = t.trim();
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(
+          buildRecommendUrl({ origin: o, dest: d, time: t })
+        );
         const body = await res.json();
         if (!active) return;
         setSource(o);
@@ -367,7 +353,7 @@ export default function SmartTrainSelectionPage() {
 
             return (
               <article
-                key={`${opt.train_no}-${opt.departure_time}`}
+                key={`${opt.train_code}-${opt.departure_time}-${opt.arrival_time}-${idx}`}
                 className={`smart-row bg-light-surface-container-lowest rounded-lg p-gutter-lg shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md ${
                   isBest
                     ? "border-2 border-light-primary"
@@ -384,7 +370,9 @@ export default function SmartTrainSelectionPage() {
                       }`}
                     >
                       {isBest
-                        ? `Recommended · ${opt.is_ac ? "AC" : "Harbour"}`
+                        ? `Recommended · ${opt.is_transfer ? "1 Change" : opt.is_ac ? "AC" : "Direct"}`
+                        : opt.is_transfer
+                        ? "1 Train Change"
                         : opt.is_ac
                         ? "AC Local"
                         : `Option #${idx + 1}`}
@@ -413,6 +401,14 @@ export default function SmartTrainSelectionPage() {
                       {opt.duration_min} min
                     </span>
                   </div>
+                  {opt.is_transfer && opt.transfer_summary && (
+                    <span
+                      data-design-text-token="body-sm"
+                      className="font-body text-body-sm text-light-primary font-semibold"
+                    >
+                      {opt.transfer_summary}
+                    </span>
+                  )}
                   <span
                     data-design-text-token="body-sm"
                     className="font-body text-body-sm text-light-on-surface-variant"

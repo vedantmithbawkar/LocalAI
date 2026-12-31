@@ -33,7 +33,9 @@
     "UP_TO_CSMT": 0,
     "DOWN_FROM_CSMT": 1,
     "URAN_DOWN": 2,
-    "URAN_UP": 3
+    "URAN_UP": 3,
+    "TRANS_HARBOUR_DOWN": 4,
+    "TRANS_HARBOUR_UP": 5
   },
   "coach_type_map": {
     "General": 0,
@@ -42,12 +44,12 @@
     "Divyang / Sr.": 3
   },
   "metrics": {
-    "train_rows": 157017,
-    "test_rows": 39255,
-    "occupancy_mae": 2.514,
-    "occupancy_rmse": 3.302,
-    "occupancy_r2": 0.8621,
-    "seat_mae": 0.0115,
-    "seat_r2": 0.8604
+    "train_rows": 241401,
+    "test_rows": 60351,
+    "occupancy_mae": 2.672,
+    "occupancy_rmse": 3.42,
+    "occupancy_r2": 0.9704,
+    "seat_mae": 0.0455,
+    "seat_r2": 0.9182
   }
 }

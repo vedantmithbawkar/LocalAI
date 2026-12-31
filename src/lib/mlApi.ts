@@ -33,6 +33,8 @@ export interface RecommendedTrainOption {
   delay_min: number;
   stops_count: number;
   is_ac: boolean;
+  is_transfer?: boolean;
+  transfer_summary?: string | null;
   headway_min: number;
   best_coach: CoachPrediction;
   avg_general_crowd_pct: number;
@@ -52,6 +54,27 @@ export interface RecommendResponse {
 
 export const FASTAPI_BASE_URL =
   process.env.FASTAPI_URL ?? "http://127.0.0.1:8000";
+
+export function buildRecommendUrl(params: {
+  origin: string;
+  dest: string;
+  time?: string;
+  service_pref?: "all" | "non_ac" | "ac";
+  commuter_category?: "general" | "ladies" | "first_class" | "divyang";
+  day_type?: "weekday" | "sunday";
+}): string {
+  const qs = new URLSearchParams({
+    origin: params.origin,
+    dest: params.dest,
+    service_pref: params.service_pref ?? "all",
+    commuter_category: params.commuter_category ?? "general",
+    day_type: params.day_type ?? "weekday",
+  });
+  if (params.time?.trim()) {
+    qs.set("time", params.time.trim());
+  }
+  return `/api/recommend?${qs.toString()}`;
+}
 
 export async function proxyToFastAPI(
   path: string,
